@@ -3,7 +3,7 @@ Modelos Pydantic para validação de dados GLPI.
 """
 
 from pydantic import BaseModel, Field, field_validator, ConfigDict
-from typing import Optional, List, Dict, Any
+from typing import Union, Optional, List, Dict, Any
 from datetime import datetime
 
 
@@ -20,7 +20,7 @@ class MCPRequest(BaseModel):
     jsonrpc: str = "2.0"
     method: str
     params: Optional[Dict[str, Any]] = None
-    id: Optional[int] = None
+    id: Optional[Union[int, str]] = None
 
 
 class MCPResponse(BaseModel):
@@ -38,7 +38,7 @@ class MCPResponse(BaseModel):
     jsonrpc: str = "2.0"
     result: Optional[Dict[str, Any]] = None
     error: Optional[Dict[str, Any]] = None
-    id: Optional[int] = None
+    id: Optional[Union[int, str]] = None
 
 
 class Tool(BaseModel):

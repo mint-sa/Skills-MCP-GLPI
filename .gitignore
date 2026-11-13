@@ -73,3 +73,5 @@ knowledge_base/__pycache__/
 
 # MoAI tooling session state (local only — not product code)
 .moai/
+docker-compose.override.yml
+docker-compose.override.yml

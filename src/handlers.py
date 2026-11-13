@@ -1121,7 +1121,7 @@ class MCPHandler:
                     else ""
                 )
                 result = {
-                    "protocolVersion": "2024-11-05",
+                    "protocolVersion": "2025-11-25",
                     "serverInfo": {"name": "mcp-glpi", "version": __version__},
                     "capabilities": {"tools": {}, "prompts": {}, "resources": {}},
                     "instructions": (
