@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — per-user sign-in with Microsoft Entra ID
+
+- `OAUTH_ENABLED=true` turns the server into an OAuth 2.1 authorization server
+  for `/mcp` (protected resource metadata, RFC 8414 metadata, Dynamic Client
+  Registration, PKCE S256, rotating refresh tokens). The sign-in itself is
+  delegated to Entra ID; access is granted only to members of
+  `ENTRA_ALLOWED_GROUP_IDS`, checked in the ID token and optionally through
+  Microsoft Graph at every refresh (`ENTRA_GRAPH_CHECK`).
+- Every `tools/call` is logged with the signed-in user.
+- The shared `MCP_AUTH_TOKEN` keeps working when OAuth is off, and during a
+  transition with `OAUTH_ALLOW_LEGACY_TOKEN=true`.
+- See `docs/entra-id-oauth.md`.
+
+
 Knowledge-base release: the ticket KB stopped answering with the *form* and started
 answering with the *fix*.
 

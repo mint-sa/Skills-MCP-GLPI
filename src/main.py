@@ -26,6 +26,7 @@ from src.middleware.webhook_auth import verify_webhook_signature
 from src.services.ai_integration import ai_integration
 from src.auth.session_manager import session_manager
 from src.models.exceptions import HTTP_TO_JSONRPC, RateLimitError
+from src.auth import oauth_routes
 
 # Header names whose value must never be logged in full.
 _SENSITIVE_HEADER = re.compile(
@@ -66,19 +67,38 @@ app = FastAPI(
 )
 
 
+if settings.oauth_enabled:
+    oauth_routes.init_oauth(settings)
+    app.include_router(oauth_routes.router)
+
+
 @app.middleware("http")
 async def bearer_auth_middleware(request: Request, call_next):
     """
-    Bearer token authentication middleware.
-    Protects all /mcp endpoints when MCP_AUTH_TOKEN is set.
-    /health is excluded to allow liveness probes without auth.
+    Authentication of the /mcp endpoints. /health and the HMAC-signed webhooks
+    are not concerned.
+
+    - OAUTH_ENABLED=true: an access token from the Entra ID sign-in
+      (src/auth/oauth_routes.py) is required; the shared MCP_AUTH_TOKEN is
+      accepted too only while OAUTH_ALLOW_LEGACY_TOKEN=true.
+    - otherwise: the shared MCP_AUTH_TOKEN, when set.
     """
+    from fastapi.responses import JSONResponse
+    path = request.url.path
+    if not (path == "/mcp" or path.startswith("/mcp/")):
+        return await call_next(request)
+    if settings.oauth_enabled:
+        legacy = settings.mcp_auth_token if settings.oauth_allow_legacy_token else None
+        refused = oauth_routes.check_mcp_request(request, legacy or None)
+        if refused is not None:
+            logger.warning(f"MCP call refused ({refused.status_code}) from {request.client.host if request.client else '?'}")
+            return refused
+        return await call_next(request)
     auth_token = settings.mcp_auth_token
-    if auth_token and request.url.path.startswith("/mcp"):
+    if auth_token:
         authorization = request.headers.get("Authorization", "")
         if not authorization.startswith("Bearer "):
             logger.warning(f"Missing Bearer token from {request.client.host}")
-            from fastapi.responses import JSONResponse
             return JSONResponse(
                 status_code=401,
                 content={"error": "unauthorized", "error_description": "Missing Bearer token"}
@@ -86,7 +106,6 @@ async def bearer_auth_middleware(request: Request, call_next):
         provided_token = authorization.removeprefix("Bearer ").strip()
         if provided_token != auth_token:
             logger.warning(f"Invalid Bearer token from {request.client.host}")
-            from fastapi.responses import JSONResponse
             return JSONResponse(
                 status_code=401,
                 content={"error": "invalid_token", "error_description": "Invalid or expired Bearer token"}
@@ -202,7 +221,10 @@ async def mcp_handler_http(request: Request, mcp_request: MCPRequest) -> MCPResp
     Headers esperados do cliente MCP:
     - X-GLPI-User-Token: Token do usuário GLPI (obrigatório em produção)
     """
-    logger.info(f"MCP request: method={mcp_request.method}")
+    caller = getattr(request.state, "mcp_user", None)
+    tool = (mcp_request.params or {}).get("name") if mcp_request.method == "tools/call" and isinstance(mcp_request.params, dict) else None
+    logger.info(f"MCP request: method={mcp_request.method}"
+                + (f" tool={tool}" if tool else "") + (f" user={caller}" if caller else ""))
 
     # GAP-CRIT-01: Extrair headers e IP para rate limit com chave composta
     client_ip = request.scope.get("client")[0] if request.scope.get("client") else "0.0.0.0"
@@ -377,6 +399,15 @@ try:
 except ImportError:
     logger.warning("prometheus_client not installed, /metrics endpoint disabled")
     PROMETHEUS_AVAILABLE = False
+
+
+# Outermost layer: serve the app under the path of OAUTH_PUBLIC_BASE_URL too
+# (e.g. /glpi), whatever the reverse proxy does with that prefix.
+if settings.oauth_enabled and settings.oauth_public_base_url:
+    from urllib.parse import urlparse as _urlparse
+    _prefix = _urlparse(settings.oauth_public_base_url).path
+    if _prefix.strip("/"):
+        app.add_middleware(oauth_routes.StripPrefixMiddleware, prefix=_prefix)
 
 
 if __name__ == "__main__":

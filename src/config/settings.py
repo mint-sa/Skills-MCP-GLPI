@@ -54,6 +54,47 @@ class Settings(BaseSettings):
     mcp_host: str = Field(default="0.0.0.0", alias="MCP_HOST")
     mcp_auth_token: str = Field(default="", alias="MCP_AUTH_TOKEN")
 
+    # ============= OAuth 2.1 sign-in through Microsoft Entra ID =============
+    # When enabled, every /mcp call needs an access token that this server
+    # issued after the person signed in with Entra ID and was found in one of
+    # ENTRA_ALLOWED_GROUP_IDS. The server is its own authorization server
+    # (DCR + PKCE) and delegates the sign-in itself to Entra ID.
+    oauth_enabled: bool = Field(default=False, alias="OAUTH_ENABLED")
+    # Public URL of this server as Claude sees it, without the trailing /mcp,
+    # e.g. https://example.ngrok-free.dev/glpi
+    oauth_public_base_url: str = Field(default="", alias="OAUTH_PUBLIC_BASE_URL")
+    oauth_signing_key: str = Field(default="", alias="OAUTH_SIGNING_KEY")
+    oauth_access_token_ttl: int = Field(default=3600, alias="OAUTH_ACCESS_TOKEN_TTL")
+    oauth_refresh_token_ttl: int = Field(
+        default=14 * 86400, alias="OAUTH_REFRESH_TOKEN_TTL"
+    )
+    oauth_db_path: str = Field(default="var/oauth/oauth.sqlite3", alias="OAUTH_DB_PATH")
+    oauth_allowed_redirect_uris: str = Field(
+        default="https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback",
+        alias="OAUTH_ALLOWED_REDIRECT_URIS",
+    )
+    # Claude Code signs in through http://localhost:<any port>/callback
+    oauth_allow_loopback_redirect: bool = Field(
+        default=True, alias="OAUTH_ALLOW_LOOPBACK_REDIRECT"
+    )
+    # Transition only: also accept the shared MCP_AUTH_TOKEN on /mcp.
+    oauth_allow_legacy_token: bool = Field(
+        default=False, alias="OAUTH_ALLOW_LEGACY_TOKEN"
+    )
+    entra_authority: str = Field(
+        default="https://login.microsoftonline.com", alias="ENTRA_AUTHORITY"
+    )
+    entra_tenant_id: str = Field(default="", alias="ENTRA_TENANT_ID")
+    entra_client_id: str = Field(default="", alias="ENTRA_CLIENT_ID")
+    entra_client_secret: str = Field(default="", alias="ENTRA_CLIENT_SECRET")
+    # Comma-separated Entra group object IDs allowed to use the server.
+    entra_allowed_group_ids: str = Field(default="", alias="ENTRA_ALLOWED_GROUP_IDS")
+    # Ask Microsoft Graph (application permission GroupMember.Read.All +
+    # User.Read.All) whether the person is still an enabled member of an
+    # allowed group, at each token refresh and when the ID token carries no
+    # groups claim (more than 200 groups).
+    entra_graph_check: bool = Field(default=False, alias="ENTRA_GRAPH_CHECK")
+
     # ============= Logging =============
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     log_file: str = Field(
